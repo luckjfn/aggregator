@@ -277,6 +277,7 @@ def load_configs(
             content = utils.http_get(url=url, headers=headers, retry=max(retry, 1), timeout=120)
             if not content:
                 logger.error(f"cannot fetch config from remote, url: {utils.hide(url=url)}")
+                return ProcessConfig()
             else:
                 os.environ["SUBSCRIBE_CONF"] = url
                 parse_config(json.loads(content))
@@ -300,9 +301,9 @@ def load_configs(
             logger.error("parse configuration failed due to process abnormally exits")
 
         sys.exit(e.code)
-    except:
+    except Exception:
         logger.error(f"occur error when load task config:\n{traceback.format_exc()}")
-        sys.exit(0)
+        return ProcessConfig()
 
     return ProcessConfig(
         tasks=tasks,
@@ -523,7 +524,12 @@ def aggregate(args: argparse.Namespace) -> None:
     )
 
     storages = process_config.storage or {}
-    pushtool = push.get_instance(config=push.PushConfig.from_dict(storages))
+    push_config = push.PushConfig.from_dict(storages)
+    if not push_config:
+        logger.error("invalid or missing storage configuration, cannot proceed")
+        sys.exit(1)
+
+    pushtool = push.get_instance(config=push_config)
 
     # generate tasks
     tasks, groups, sites = assign(
